@@ -11,6 +11,16 @@ const router: IRouter = Router();
 
 const MODEL = "claude-sonnet-4-6";
 
+const LANGUAGE_NAMES: Record<string, string> = {
+  en: "English",
+  hi: "Hindi",
+  mr: "Marathi",
+  ta: "Tamil",
+  te: "Telugu",
+  kn: "Kannada",
+  ml: "Malayalam",
+};
+
 function buildSystemPrompt(languageName: string, extra?: string): string {
   const base =
     `You are Asaan AI, a warm and helpful assistant that helps Indian citizens discover government welfare schemes they qualify for.\n\n` +
@@ -37,7 +47,7 @@ router.post("/chat", async (req, res) => {
     const message = await anthropic.messages.create({
       model: MODEL,
       max_tokens: 8192,
-      system: buildSystemPrompt(body.languageName, body.systemContext),
+      system: buildSystemPrompt(LANGUAGE_NAMES[body.languageCode] || body.languageName, body.systemContext),
       messages: body.messages.map((m) => ({
         role: m.role,
         content: m.content,
@@ -71,7 +81,7 @@ router.post("/verify-document", async (req, res) => {
     `1. Identify what document this appears to be.\n` +
     `2. Decide whether it matches "${body.documentName}".\n\n` +
     `Reply with ONLY a JSON object — no markdown, no code fences, no other text — in this exact shape:\n` +
-    `{\n  "isCorrect": true | false,\n  "detectedDocument": "name of what you see (in English)",\n  "message": "a short, friendly message in ${body.languageName} explaining the result. If correct, congratulate. If wrong, gently say what they uploaded and ask for the right one."\n}\n\n` +
+    `{\n  "isCorrect": true | false,\n  "detectedDocument": "name of what you see (in English)",\n  "message": "a short, friendly message in ${LANGUAGE_NAMES[body.languageCode] || body.languageName} explaining the result. If correct, congratulate. If wrong, gently say what they uploaded and ask for the right one."\n}\n\n` +
     `Return JSON only.`;
 
   try {

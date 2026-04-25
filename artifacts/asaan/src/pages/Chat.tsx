@@ -28,7 +28,18 @@ export default function Chat() {
   const [step, setStep] = useState(0); // 0=state, 1=income, 2=age, 3=occ, 4=family, 5=summary, 6=followup
   const [isListening, setIsListening] = useState(false);
   const scrollRef = useRef<HTMLDivElement>(null);
-  
+
+  const LANGUAGE_NAMES: Record<string, string> = {
+    en: "English",
+    hi: "Hindi",
+    mr: "Marathi",
+    ta: "Tamil",
+    te: "Telugu",
+    kn: "Kannada",
+    ml: "Malayalam",
+  };
+  const currentLanguageName = LANGUAGE_NAMES[i18n.language] || i18n.language;
+
   const chatMutation = useAsaanChat();
   const srRef = useRef<any>(null);
 
@@ -122,13 +133,13 @@ export default function Chat() {
       else if (nextStep === 5) {
         // Summary Call
         const p = store.profile;
-        const ctx = `Phase: SUMMARY. Profile: state=${p.state} income=${p.income} age=${p.age} occupation=${p.occupation} family=${p.familySize}. Generate a personalized scheme summary mentioning specific schemes they likely qualify for and total benefit amount in rupees. Be warm and encouraging. Reply ONLY in ${i18n.language}.`;
+        const ctx = `Phase: SUMMARY. Profile: state=${p.state} income=${p.income} age=${p.age} occupation=${p.occupation} family=${p.familySize}. Generate a personalized scheme summary mentioning specific schemes they likely qualify for and total benefit amount in rupees. Be warm and encouraging. Reply ONLY in ${currentLanguageName}.`;
         
         try {
           const res = await chatMutation.mutateAsync({
             data: {
               languageCode: i18n.language,
-              languageName: i18n.language,
+              languageName: currentLanguageName,
               systemContext: ctx,
               messages: [{ role: "user", content: "Summarize my schemes" }]
             }
@@ -145,14 +156,16 @@ export default function Chat() {
           addAssistantMsg(t("chat.error", { defaultValue: "Sorry, I had trouble thinking. Let's look at your results." }));
         }
       } else {
-        // Follow up
+        // Follow up — send the FULL conversation history (including the scheme summary)
+        // plus the new user message so the AI has full context.
+        const fullHistory = [...messages, { role: "user" as const, content: val }];
         try {
           const res = await chatMutation.mutateAsync({
             data: {
               languageCode: i18n.language,
-              languageName: i18n.language,
-              systemContext: `Phase: FOLLOW-UP. Answer the user's question about Indian government welfare schemes warmly in ${i18n.language}. Always invite more questions at the end.`,
-              messages: messages.concat({ role: "user", content: val })
+              languageName: currentLanguageName,
+              systemContext: `Phase: FOLLOW-UP OPEN CHAT. The user has already provided their profile (state, income, age, occupation, family size) and received their personalized scheme suggestions. Now they can ask ANY question freely — such as which scheme suits them best, how to shortlist schemes, eligibility details, documents needed, application steps, or comparisons between schemes. Answer helpfully and warmly in ${currentLanguageName}. After every answer, always invite them to ask another question.`,
+              messages: fullHistory
             }
           });
           setIsTyping(false);
@@ -261,7 +274,11 @@ export default function Chat() {
               value={inputValue}
               onChange={(e) => setInput(e.target.value)}
               onKeyDown={(e) => e.key === 'Enter' && handleSend()}
-              placeholder={t("chat.placeholder", { defaultValue: "Message" })}
+              placeholder={
+                step >= 5
+                  ? t("chat.followup_placeholder", { defaultValue: "Ask anything about your schemes..." })
+                  : t("chat.placeholder", { defaultValue: "Message" })
+              }
               className="flex-1 bg-transparent px-3 py-2 outline-none text-base"
               disabled={isTyping}
             />
