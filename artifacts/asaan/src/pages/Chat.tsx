@@ -17,15 +17,36 @@ interface Message {
   content: string;
 }
 
+const CHAT_SESSION_KEY = "asaan-chat-session";
+
+interface ChatSession {
+  messages: Message[];
+  step: number;
+}
+
+const loadChatSession = (): ChatSession | null => {
+  if (typeof window === "undefined") return null;
+  try {
+    const raw = window.sessionStorage.getItem(CHAT_SESSION_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as ChatSession;
+    if (!Array.isArray(parsed.messages) || typeof parsed.step !== "number") return null;
+    return parsed;
+  } catch {
+    return null;
+  }
+};
+
 export default function Chat() {
   const { t, i18n } = useTranslation();
   const [, setLocation] = useLocation();
   const store = useStore();
-  const [messages, setMessages] = useState<Message[]>([]);
+  const initialSession = loadChatSession();
+  const [messages, setMessages] = useState<Message[]>(initialSession?.messages ?? []);
   const [inputValue, setInput] = useState("");
   const [isTyping, setIsTyping] = useState(false);
   const [muted, setMuted] = useState(false);
-  const [step, setStep] = useState(0); // 0=state, 1=income, 2=age, 3=occ, 4=family, 5=summary, 6=followup
+  const [step, setStep] = useState(initialSession?.step ?? 0); // 0=state, 1=income, 2=age, 3=occ, 4=family, 5=summary, 6=followup
   const [isListening, setIsListening] = useState(false);
   const scrollRef = useRef<HTMLDivElement>(null);
 
@@ -93,11 +114,24 @@ export default function Chat() {
   }, [messages, isTyping]);
 
   useEffect(() => {
-    // Initial welcome
+    // Initial welcome — only when there are no saved messages for this session
     if (messages.length === 0) {
       addAssistantMsg(t("chat.q1", { defaultValue: "Namaste! To find your schemes, which state do you live in?" }));
     }
   }, [i18n.language]);
+
+  // Persist chat to sessionStorage so it survives page navigation but clears
+  // when the app/tab is closed.
+  useEffect(() => {
+    try {
+      window.sessionStorage.setItem(
+        CHAT_SESSION_KEY,
+        JSON.stringify({ messages, step })
+      );
+    } catch {
+      // ignore quota or serialization errors
+    }
+  }, [messages, step]);
 
   const addAssistantMsg = (content: string) => {
     setMessages(prev => [...prev, { role: "assistant", content }]);
