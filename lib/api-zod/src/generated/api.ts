@@ -14,3 +14,53 @@ import * as zod from "zod";
 export const HealthCheckResponse = zod.object({
   status: zod.string(),
 });
+
+/**
+ * Stateless chat — caller supplies the entire conversation history and selected language. Returns AI reply text.
+ * @summary Send a chat message to Asaan AI
+ */
+export const AsaanChatBody = zod.object({
+  languageCode: zod
+    .string()
+    .describe(
+      "BCP-47-ish code for the selected UI language (en, hi, mr, ta, te, kn, ml)",
+    ),
+  languageName: zod
+    .string()
+    .describe('Human-readable name of the selected language (e.g. \"Hindi\")'),
+  systemContext: zod
+    .string()
+    .optional()
+    .describe(
+      "Optional extra system instructions (e.g. profile summary phase, follow-up phase)",
+    ),
+  messages: zod.array(
+    zod.object({
+      role: zod.enum(["user", "assistant"]),
+      content: zod.string(),
+    }),
+  ),
+});
+
+export const AsaanChatResponse = zod.object({
+  reply: zod.string(),
+});
+
+/**
+ * Caller sends a base64-encoded image plus the document and scheme names; AI returns whether the photo matches.
+ * @summary Verify a document photo against an expected document type
+ */
+export const AsaanVerifyDocumentBody = zod.object({
+  documentName: zod.string(),
+  schemeName: zod.string(),
+  languageCode: zod.string(),
+  languageName: zod.string(),
+  imageBase64: zod.string().describe("Pure base64 (no data URL prefix)"),
+  mediaType: zod.enum(["image/jpeg", "image/png", "image/webp", "image/gif"]),
+});
+
+export const AsaanVerifyDocumentResponse = zod.object({
+  isCorrect: zod.boolean(),
+  detectedDocument: zod.string(),
+  message: zod.string(),
+});

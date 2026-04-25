@@ -1,0 +1,388 @@
+Build a full-stack web app called "Asaan" (meaning "Easy" in Hindi) — an AI-powered Indian government welfare scheme discovery platform. The name reflects the mission: making it easy for every Indian citizen to find and claim benefits they deserve.
+
+TECH STACK
+
+React.js + Tailwind CSS (mobile-first PWA)
+Claude API (claude-sonnet-4-20250514) for AI chatbot, scheme matching, and document verification
+Supabase for scheme database and user profiles
+i18next for multilanguage support
+Web Speech API for voice input AND voice output (text-to-speech)
+
+
+BRANDING & DESIGN
+
+App name: "Asaan" with tagline "Your rightful schemes, in simple language"
+Indian flag colors: saffron #FF9933, white #FFFFFF, india-green #138808, navy #1A237E
+Font: Baloo 2 (Google Fonts) — bold, Indian-friendly, warm
+Mobile-first — minimum 16px font size everywhere
+High contrast for outdoor/sunlight readability
+Emojis throughout: 🇮🇳 💰 ✅ 📋 🏠 👨‍👩‍👧
+Bottom navigation bar: Home | Chat | Results | Family | Profile
+
+
+ENVIRONMENT VARIABLES (add to .env)
+VITE_CLAUDE_API_KEY=your_key_here
+VITE_SUPABASE_URL=your_supabase_url
+VITE_SUPABASE_ANON_KEY=your_supabase_key
+
+LANGUAGE SUPPORT — CRITICAL REQUIREMENT
+Support these 7 languages via i18next:
+
+English (en)
+Hindi (hi)
+Marathi (mr)
+Tamil (ta)
+Telugu (te)
+Kannada (kn)
+Malayalam (ml)
+
+Language toggle in header shows: EN | हिं | मर | தமி | తె | ಕ | മ
+When user switches language, EVERYTHING must change — every single UI label, button, heading, placeholder, error message, stat text, feature text, reward labels, points text, document verification result text, every visible string in the entire app. AI chatbot questions, responses, and final summary. All scheme names, descriptions, benefit text, document names, apply steps on Results page. Voice input recognition language. Voice output (TTS) language/voice.
+i18next translation keys must cover 100% of app strings across all 7 languages. No hardcoded English strings anywhere in the UI.
+Font fallbacks:
+
+Hindi/Marathi: Noto Sans Devanagari
+Tamil: Noto Sans Tamil
+Telugu: Noto Sans Telugu
+Kannada: Noto Sans Kannada
+Malayalam: Noto Sans Malayalam
+
+
+CLAUDE API INTEGRATION
+javascriptconst response = await fetch("https://api.anthropic.com/v1/messages", {
+  method: "POST",
+  headers: {
+    "Content-Type": "application/json",
+    "x-api-key": import.meta.env.VITE_CLAUDE_API_KEY,
+    "anthropic-version": "2023-06-01"
+  },
+  body: JSON.stringify({
+    model: "claude-sonnet-4-20250514",
+    max_tokens: 1024,
+    system: systemPrompt,
+    messages: conversationHistory
+  })
+});
+const data = await response.json();
+const reply = data.content[0].text;
+System prompt is built dynamically based on selected language:
+"You are Asaan AI, a warm and helpful assistant that helps Indian citizens discover government welfare schemes they qualify for.
+
+CRITICAL LANGUAGE RULE: You MUST respond ONLY in {selectedLanguageName}. Every single word of every response must be in {selectedLanguageName} only. Never use any other language. Never mix languages. If the user writes in any language, you still reply only in {selectedLanguageName}.
+
+CONVERSATION FLOW:
+- First, ask the user 5 profile questions one by one (state, income, age, occupation, family size).
+- After the 5th answer, generate a personalized scheme summary.
+- After the summary, STAY IN THE CHAT and allow the user to ask any follow-up questions about schemes, eligibility, documents, how to apply, or anything related to government benefits. Answer all follow-up questions helpfully in {selectedLanguageName}.
+- Never end the conversation. Always invite more questions at the end of each response.
+
+Use very simple words that uneducated rural citizens can understand. Never use government jargon. Always mention the exact benefit amount in rupees. Be warm, encouraging and empathetic. Keep responses under 150 words."
+The entire conversation history is passed with every API call so the AI has full context across all 5 questions AND all follow-up questions.
+
+VOICE FEATURES — BOTH INPUT AND OUTPUT
+Voice Input (Speech-to-Text):
+
+Microphone button in chat using Web Speech API (SpeechRecognition)
+Recognition language maps to selected UI language:
+
+English → en-IN, Hindi → hi-IN, Marathi → mr-IN
+Tamil → ta-IN, Telugu → te-IN, Kannada → kn-IN, Malayalam → ml-IN
+
+
+When user taps mic, it listens and auto-fills the chat input
+
+Voice Output (Text-to-Speech):
+
+Every AI message is automatically spoken aloud using Web Speech API (SpeechSynthesis)
+TTS language maps to selected UI language (same mapping as above)
+Each AI message bubble shows a small 🔊 speaker button — tapping it re-reads that message aloud
+A global mute/unmute toggle 🔇/🔊 in the chat header
+TTS: utterance.lang = correct language code, utterance.rate = 0.9, utterance.pitch = 1
+Cancel ongoing speech before starting new: speechSynthesis.cancel()
+
+
+REWARD / POINTS SYSTEM
+Track user points in local state (and sync to Supabase profile if logged in).
+Points awarded:
+
+✅ +100 pts — User completes all 5 profile questions in the chatbot
+✅ +100 pts — User completes the full document checklist for any scheme (all boxes checked)
+✅ +100 pts — User clicks the "Apply" button for any scheme
+✅ +100 pts — User adds a family member in Family Mode
+
+Display:
+
+Floating badge — visible on all pages, bottom-right corner above the nav bar. Shows 🏆 and total points (e.g. "🏆 300 pts"). Tapping it opens a small popup with a breakdown of how points were earned.
+Profile page — detailed rewards section showing:
+
+Total points with a progress bar toward next milestone (e.g. 0→100→200→300→400)
+List of all earned badges with date earned
+Milestone rewards: 100pts = "Scheme Starter 🌱", 200pts = "Benefit Seeker 💰", 300pts = "Smart Citizen 🧠", 400pts = "Asaan Champion 🏆"
+All reward labels, milestone names, and point descriptions must be in the selected language
+
+
+
+Behavior:
+
+Points are awarded only once per action (no double-earning)
+Show a small animated toast notification when points are earned (e.g. "+100 pts! 🎉") — text in selected language
+Points persist via localStorage and Supabase
+
+
+DOCUMENT PHOTO VERIFICATION
+On the Results page, next to each document in the checklist for every scheme, add a 📷 camera icon button.
+Flow:
+
+User taps 📷 next to a document (e.g. "Aadhaar Card")
+Device camera opens (using <input type="file" accept="image/*" capture="environment">)
+User takes or uploads a photo
+App sends the image to Claude API as a base64-encoded image with this prompt:
+
+"The user is trying to verify their '{documentName}' for the '{schemeName}' scheme.
+Look at this image carefully. 
+1. Identify what document this appears to be.
+2. Does it match '{documentName}'? Reply with JSON only: 
+{
+  "isCorrect": true/false,
+  "detectedDocument": "name of what you see",
+  "message": "short friendly message in {selectedLanguageName} explaining the result"
+}
+No other text. JSON only."
+After verification:
+
+✅ Correct — Show green ✅ checkmark on that document row + auto-tick the checklist checkbox + show detected document name (e.g. "Looks like your Aadhaar Card ✅") — all text in selected language
+❌ Incorrect — Show red ❌ on that document row + do NOT tick checkbox + show message like "This looks like a [detectedDocument], not [documentName]. Please upload the correct document." — in selected language
+User can retry by tapping 📷 again
+Show a loading spinner while verification is in progress
+All verification result text must be in the selected language
+
+
+PAGES TO BUILD
+1. HOME PAGE
+
+Hero: "Asaan 🇮🇳" logo + tagline in selected language
+Stat banner: "700+ schemes • 60% citizens miss out on benefits" — translated
+Large CTA button: "Find Your Schemes" — translated
+Features section with heading "Features of Asaan" (translated):
+
+🎙️ Voice Input — Speak your details in your language
+🤖 AI Matching — Get schemes matched to your exact profile
+📋 Step-by-step Guide — Know exactly how to apply
+👨‍👩‍👧 Family Mode — Find benefits for your entire family
+
+
+Smart Alerts section — translated
+Language selector at top
+
+2. CHATBOT PAGE (most important)
+
+WhatsApp-style chat UI with green header
+AI avatar with "Asaan AI" name and "Online" status
+Mute/Unmute toggle 🔇/🔊 in chat header
+Phase 1 — Profile collection (5 questions):
+
+Q1: "Which state do you live in?" → quick reply buttons for states
+Q2: "What is your family's annual income?" → income range buttons
+Q3: "What is your age?" → age range buttons
+Q4: "What do you do for work?" → occupation buttons
+Q5: "How many people are in your family?" → count buttons
+All questions and button labels in selected language
+Each AI message auto-spoken via TTS
+Each AI message bubble has 🔊 replay button
+Typing animation (3 dots) before each AI message
+Microphone button listens in selected language
+
+
+After Q5: Loading animation → call Claude API → display personalized summary in selected language → speak summary aloud → award +100 pts → show toast → show "View Results" button
+Phase 2 — Open Q&A (after summary):
+
+Chat remains fully open and active after the summary
+User can type or speak any question about schemes, eligibility, documents, how to apply, government portals, etc.
+AI answers all questions in the selected language with full conversation history passed every time
+Mic button and TTS continue to work exactly as in Phase 1
+No "conversation ended" state — chat stays live indefinitely
+Show a subtle prompt after summary like "You can ask me anything about these schemes! 💬" — in selected language
+
+
+
+3. RESULTS PAGE
+
+ALL text in selected language
+Header: total benefit amount
+Animated "money you're missing" banner — translated
+Scheme cards — name, ministry, description, documents, apply steps all in selected language
+Confidence badges: green ≥80%, yellow 60–79%
+Benefit amount prominent
+Tap to expand → documents checklist + apply steps + Apply button (all in selected language)
+Document checklist per scheme:
+
+Interactive checkboxes — checking all items triggers +100 pts toast
+Progress bar showing X/Y documents checked
+📷 camera icon next to each document item for photo verification (see above)
+Verification result shown inline (✅ or ❌ with detected document name and message)
+
+
+Apply button → +100 pts toast on click
+
+4. FAMILY MODE PAGE
+
+All labels and buttons in selected language
+Add up to 6 family members
+Each member gets scheme matches
+Combined family benefit total
++100 pts awarded (once) when first family member is added → toast shown
+
+5. PROFILE PAGE
+
+All text in selected language
+User profile card
+Smart alerts
+Edit profile option
+Rewards section:
+
+Total points with animated progress bar
+Current milestone badge displayed prominently
+List of earned badges with dates
+Next milestone target shown
+All text in selected language
+
+
+
+
+SCHEMES DATABASE
+javascriptconst SCHEMES = [
+  {
+    id: 1, name: "PM Awas Yojana", ministry: "Ministry of Housing",
+    benefit: "₹1,30,000 housing subsidy", amount: 130000,
+    eligibility: { max_income: 300000, occupation: ["any"], description: "No pucca house, income below ₹3L" },
+    documents: ["Aadhaar Card", "Income Certificate", "Bank Passbook", "Land/Property Proof"],
+    steps: ["Visit pmayg.nic.in or nearest CSC", "Fill application with Aadhaar", "Submit income + land documents", "Gram Panchayat verification", "Track status on portal"],
+    link: "https://pmayg.nic.in", confidence: 95
+  },
+  {
+    id: 2, name: "PM Kisan Samman Nidhi", ministry: "Ministry of Agriculture",
+    benefit: "₹6,000/year (₹2,000 every 4 months)", amount: 6000,
+    eligibility: { max_income: 200000, occupation: ["farmer"], description: "Land-owning farmer, income below ₹2L" },
+    documents: ["Aadhaar Card", "Land Ownership Papers", "Bank Account", "Mobile linked to Aadhaar"],
+    steps: ["Visit pmkisan.gov.in", "Click New Farmer Registration", "Enter Aadhaar + land details", "eKYC via OTP", "Benefits auto-transferred to bank"],
+    link: "https://pmkisan.gov.in", confidence: 100
+  },
+  {
+    id: 3, name: "Ayushman Bharat (PMJAY)", ministry: "Ministry of Health",
+    benefit: "₹5,00,000/year health insurance", amount: 500000,
+    eligibility: { max_income: 500000, occupation: ["any"], description: "Family income below ₹5L" },
+    documents: ["Aadhaar Card", "Ration Card", "Income Certificate"],
+    steps: ["Check eligibility at pmjay.gov.in", "Find nearest Ayushman hospital", "Get free Ayushman card", "Show card for cashless treatment"],
+    link: "https://pmjay.gov.in", confidence: 92
+  },
+  {
+    id: 4, name: "PM Ujjwala Yojana", ministry: "Ministry of Petroleum",
+    benefit: "Free LPG connection + ₹1,600 deposit waiver", amount: 1600,
+    eligibility: { max_income: 200000, occupation: ["any"], gender: "female", description: "BPL women, no existing LPG" },
+    documents: ["Aadhaar Card", "BPL/Ration Card", "Bank Account", "Address Proof"],
+    steps: ["Visit nearest LPG distributor", "Fill KYC-5 form", "Submit Aadhaar + BPL documents", "Get free cylinder and regulator"],
+    link: "https://pmuy.gov.in", confidence: 85
+  },
+  {
+    id: 5, name: "PM Mudra Yojana", ministry: "Ministry of Finance",
+    benefit: "Business loan up to ₹10,00,000 at low interest", amount: 1000000,
+    eligibility: { max_income: 500000, occupation: ["business", "self-employed", "farmer"], description: "Small business/self-employed" },
+    documents: ["Aadhaar Card", "PAN Card", "Business Plan", "Bank Statements (6 months)"],
+    steps: ["Visit any bank or MFI", "Ask for Mudra Loan", "Fill application with business details", "Submit documents", "Loan credited in 7-15 days"],
+    link: "https://www.mudra.org.in", confidence: 80
+  },
+  {
+    id: 6, name: "MGNREGA Job Guarantee", ministry: "Ministry of Rural Development",
+    benefit: "₹267/day guaranteed • 100 days/year = ₹26,700", amount: 26700,
+    eligibility: { max_income: 300000, occupation: ["labor", "farmer", "any"], description: "Rural household needing work" },
+    documents: ["Aadhaar Card", "Job Card from Gram Panchayat", "Bank Account"],
+    steps: ["Apply for Job Card at Gram Panchayat", "Get card within 15 days", "Apply for work when needed", "Work starts within 15 days", "Wages in bank within 7 days"],
+    link: "https://nrega.nic.in", confidence: 90
+  },
+  {
+    id: 7, name: "Sukanya Samriddhi Yojana", ministry: "Ministry of Finance",
+    benefit: "8.2% interest savings for girl child education/marriage", amount: 0,
+    eligibility: { max_income: 999999, occupation: ["any"], description: "For girl child under 10 years" },
+    documents: ["Girl's Birth Certificate", "Parent Aadhaar", "Parent PAN Card"],
+    steps: ["Visit post office or bank", "Fill account opening form", "Deposit minimum ₹250/year", "Account matures at age 21", "50% withdrawal at 18 for education"],
+    link: "https://www.nsiindia.gov.in", confidence: 70
+  },
+  {
+    id: 8, name: "PM Matru Vandana Yojana", ministry: "Ministry of Women & Child",
+    benefit: "₹5,000 cash for first pregnancy", amount: 5000,
+    eligibility: { max_income: 500000, occupation: ["any"], gender: "female", description: "Pregnant women, first live birth" },
+    documents: ["Aadhaar Card", "MCP Card from ASHA worker", "Bank Account", "Pregnancy Certificate"],
+    steps: ["Register with ASHA worker", "Fill PMMVY form at Aanganwadi", "Submit pregnancy certificate", "₹1,000 on registration", "Remaining after delivery + vaccination"],
+    link: "https://pmmvy.nic.in", confidence: 75
+  },
+  {
+    id: 9, name: "Kisan Credit Card", ministry: "Ministry of Agriculture",
+    benefit: "Credit up to ₹3,00,000 at just 4% interest", amount: 300000,
+    eligibility: { max_income: 500000, occupation: ["farmer"], description: "Farmers for agricultural credit" },
+    documents: ["Aadhaar Card", "Land Records", "Bank Account", "Passport Photo"],
+    steps: ["Visit nearest SBI or cooperative bank", "Fill KCC application", "Submit land + Aadhaar documents", "Bank land inspection", "Card issued in 2 weeks"],
+    link: "https://www.nabard.org", confidence: 95
+  },
+  {
+    id: 10, name: "PM SVANidhi (Street Vendors)", ministry: "Ministry of Housing & Urban Affairs",
+    benefit: "Working capital loan ₹10,000 → ₹50,000", amount: 50000,
+    eligibility: { max_income: 300000, occupation: ["vendor", "labor", "self-employed"], description: "Street vendors in urban areas" },
+    documents: ["Aadhaar Card", "Vending Certificate", "Bank Account", "Letter from ULB"],
+    steps: ["Contact Urban Local Body (ULB)", "Apply at pmsvanidhi.mohua.gov.in", "Get Letter of Recommendation", "Approach MFI or bank", "Repay on time for higher loan"],
+    link: "https://pmsvanidhi.mohua.gov.in", confidence: 60
+  },
+  {
+    id: 11, name: "NSP Scholarship (Minority Students)", ministry: "Ministry of Minority Affairs",
+    benefit: "₹10,000 to ₹50,000/year for education", amount: 30000,
+    eligibility: { max_income: 450000, occupation: ["student"], description: "Minority students, income below ₹4.5L" },
+    documents: ["Aadhaar Card", "Income Certificate", "Latest Marksheet", "Bank Account", "Category Certificate"],
+    steps: ["Visit scholarships.gov.in", "Create account with Aadhaar", "Fill NSP form", "Upload documents", "Track on portal"],
+    link: "https://scholarships.gov.in", confidence: 65
+  },
+  {
+    id: 12, name: "PM Scholarship (Defense Families)", ministry: "Ministry of Home Affairs",
+    benefit: "₹2,000 to ₹3,000/month for education", amount: 36000,
+    eligibility: { max_income: 500000, occupation: ["student"], description: "Children of defense/police personnel" },
+    documents: ["Aadhaar Card", "Parent Service Certificate", "Marksheet (60%+)", "Bank Account"],
+    steps: ["Visit ksb.gov.in", "Apply during notification period", "Upload all documents", "Merit-based selection", "Monthly scholarship credited"],
+    link: "https://ksb.gov.in", confidence: 55
+  }
+];
+
+KEY BEHAVIOURS
+
+Confidence score: 100% = meets all criteria, 80%+ = green badge, 60–79% = yellow badge
+Total benefit calculator: sum all matched scheme amounts, show prominently
+"Money you're missing" animated banner on results page — in selected language
+Document checklist: interactive checkboxes + progress bar + 📷 camera verification per document
+Voice input: Web Speech API, recognition language matches selected UI language
+Voice output: Web Speech API SpeechSynthesis, every AI message auto-spoken, mute toggle in chat header, replay button on each bubble
+Rewards system: floating 🏆 badge on all pages + detailed breakdown on Profile page
+Points earned only once per action, persisted in localStorage + Supabase
+Animated toast shown on every point award — text in selected language
+Smooth page transitions and loading animations
+Works offline (PWA) with cached scheme data
+
+
+DEMO PROFILE (hardcode for instant demo)
+State: Maharashtra | Income: ₹1.8L/year | Age: 34 | Occupation: Farmer | Family: 4 members
+This profile should auto-match at least 7 schemes when landing on Results page.
+
+VERIFICATION CHECKLIST — after building, confirm all 13 points:
+
+Switching language changes 100% of visible text — zero English strings remain in any other language
+AI chatbot asks all 5 questions in the selected language only
+AI responses contain zero words from any other language
+The final scheme summary after Q5 is entirely in the selected language
+After the summary, chat stays open and AI answers any follow-up scheme questions in the selected language
+All scheme cards on Results page show content in selected language
+Every AI message is automatically spoken aloud in the correct language
+Mute button silences auto-speak; speaker icon on each bubble still works
+Microphone listens in the correct language
+Document checkboxes update the progress bar; completing all triggers +100 pts toast
+📷 camera verification shows ✅/❌, detected document name, and auto-ticks checkbox if correct — all text in selected language
+Points floating badge visible on all pages; Profile page shows full breakdown and milestones
+Mobile layout is perfect at 375px width
+
+
+That's your complete updated prompt — just copy and paste the whole thing into Replit. The three new additions (open Q&A after chat, rewards system, and document photo verification) are fully integrated into every relevant section so Replit builds it all in one shot. 🚀Sonnet 4.6

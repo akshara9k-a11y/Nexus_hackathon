@@ -10,6 +10,8 @@ servers:
 tags:
   - name: health
     description: Health operations
+  - name: asaan
+    description: Asaan AI welfare scheme operations
 paths:
   /healthz:
     get:
@@ -24,6 +26,56 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/HealthStatus"
+  /asaan/chat:
+    post:
+      operationId: asaanChat
+      tags: [asaan]
+      summary: Send a chat message to Asaan AI
+      description: Stateless chat — caller supplies the entire conversation history and selected language. Returns AI reply text.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AsaanChatBody"
+      responses:
+        "200":
+          description: AI reply
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AsaanChatReply"
+        "500":
+          description: Server error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AsaanError"
+  /asaan/verify-document:
+    post:
+      operationId: asaanVerifyDocument
+      tags: [asaan]
+      summary: Verify a document photo against an expected document type
+      description: Caller sends a base64-encoded image plus the document and scheme names; AI returns whether the photo matches.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AsaanVerifyDocumentBody"
+      responses:
+        "200":
+          description: Verification result
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AsaanVerifyDocumentResult"
+        "500":
+          description: Server error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AsaanError"
 components:
   schemas:
     HealthStatus:
@@ -33,4 +85,85 @@ components:
           type: string
       required:
         - status
-
+    AsaanChatMessage:
+      type: object
+      properties:
+        role:
+          type: string
+          enum: [user, assistant]
+        content:
+          type: string
+      required:
+        - role
+        - content
+    AsaanChatBody:
+      type: object
+      properties:
+        languageCode:
+          type: string
+          description: BCP-47-ish code for the selected UI language (en, hi, mr, ta, te, kn, ml)
+        languageName:
+          type: string
+          description: Human-readable name of the selected language (e.g. "Hindi")
+        systemContext:
+          type: string
+          description: Optional extra system instructions (e.g. profile summary phase, follow-up phase)
+        messages:
+          type: array
+          items:
+            $ref: "#/components/schemas/AsaanChatMessage"
+      required:
+        - languageCode
+        - languageName
+        - messages
+    AsaanChatReply:
+      type: object
+      properties:
+        reply:
+          type: string
+      required:
+        - reply
+    AsaanVerifyDocumentBody:
+      type: object
+      properties:
+        documentName:
+          type: string
+        schemeName:
+          type: string
+        languageCode:
+          type: string
+        languageName:
+          type: string
+        imageBase64:
+          type: string
+          description: Pure base64 (no data URL prefix)
+        mediaType:
+          type: string
+          enum: [image/jpeg, image/png, image/webp, image/gif]
+      required:
+        - documentName
+        - schemeName
+        - languageCode
+        - languageName
+        - imageBase64
+        - mediaType
+    AsaanVerifyDocumentResult:
+      type: object
+      properties:
+        isCorrect:
+          type: boolean
+        detectedDocument:
+          type: string
+        message:
+          type: string
+      required:
+        - isCorrect
+        - detectedDocument
+        - message
+    AsaanError:
+      type: object
+      properties:
+        error:
+          type: string
+      required:
+        - error

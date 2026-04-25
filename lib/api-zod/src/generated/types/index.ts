@@ -6,4 +6,12 @@
  * OpenAPI spec version: 0.1.0
  */
 
+export * from "./asaanChatBody";
+export * from "./asaanChatMessage";
+export * from "./asaanChatMessageRole";
+export * from "./asaanChatReply";
+export * from "./asaanError";
+export * from "./asaanVerifyDocumentBody";
+export * from "./asaanVerifyDocumentBodyMediaType";
+export * from "./asaanVerifyDocumentResult";
 export * from "./healthStatus";

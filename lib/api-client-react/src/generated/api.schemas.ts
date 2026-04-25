@@ -8,3 +8,60 @@
 export interface HealthStatus {
   status: string;
 }
+
+export type AsaanChatMessageRole =
+  (typeof AsaanChatMessageRole)[keyof typeof AsaanChatMessageRole];
+
+export const AsaanChatMessageRole = {
+  user: "user",
+  assistant: "assistant",
+} as const;
+
+export interface AsaanChatMessage {
+  role: AsaanChatMessageRole;
+  content: string;
+}
+
+export interface AsaanChatBody {
+  /** BCP-47-ish code for the selected UI language (en, hi, mr, ta, te, kn, ml) */
+  languageCode: string;
+  /** Human-readable name of the selected language (e.g. "Hindi") */
+  languageName: string;
+  /** Optional extra system instructions (e.g. profile summary phase, follow-up phase) */
+  systemContext?: string;
+  messages: AsaanChatMessage[];
+}
+
+export interface AsaanChatReply {
+  reply: string;
+}
+
+export type AsaanVerifyDocumentBodyMediaType =
+  (typeof AsaanVerifyDocumentBodyMediaType)[keyof typeof AsaanVerifyDocumentBodyMediaType];
+
+export const AsaanVerifyDocumentBodyMediaType = {
+  "image/jpeg": "image/jpeg",
+  "image/png": "image/png",
+  "image/webp": "image/webp",
+  "image/gif": "image/gif",
+} as const;
+
+export interface AsaanVerifyDocumentBody {
+  documentName: string;
+  schemeName: string;
+  languageCode: string;
+  languageName: string;
+  /** Pure base64 (no data URL prefix) */
+  imageBase64: string;
+  mediaType: AsaanVerifyDocumentBodyMediaType;
+}
+
+export interface AsaanVerifyDocumentResult {
+  isCorrect: boolean;
+  detectedDocument: string;
+  message: string;
+}
+
+export interface AsaanError {
+  error: string;
+}

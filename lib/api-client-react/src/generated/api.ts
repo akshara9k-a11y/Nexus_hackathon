@@ -5,18 +5,28 @@
  * API specification
  * OpenAPI spec version: 0.1.0
  */
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import type {
+  MutationFunction,
   QueryFunction,
   QueryKey,
+  UseMutationOptions,
+  UseMutationResult,
   UseQueryOptions,
   UseQueryResult,
 } from "@tanstack/react-query";
 
-import type { HealthStatus } from "./api.schemas";
+import type {
+  AsaanChatBody,
+  AsaanChatReply,
+  AsaanError,
+  AsaanVerifyDocumentBody,
+  AsaanVerifyDocumentResult,
+  HealthStatus,
+} from "./api.schemas";
 
 import { customFetch } from "../custom-fetch";
-import type { ErrorType } from "../custom-fetch";
+import type { ErrorType, BodyType } from "../custom-fetch";
 
 type AwaitedInput<T> = PromiseLike<T> | T;
 
@@ -99,3 +109,177 @@ export function useHealthCheck<
 
   return { ...query, queryKey: queryOptions.queryKey };
 }
+
+/**
+ * Stateless chat — caller supplies the entire conversation history and selected language. Returns AI reply text.
+ * @summary Send a chat message to Asaan AI
+ */
+export const getAsaanChatUrl = () => {
+  return `/api/asaan/chat`;
+};
+
+export const asaanChat = async (
+  asaanChatBody: AsaanChatBody,
+  options?: RequestInit,
+): Promise<AsaanChatReply> => {
+  return customFetch<AsaanChatReply>(getAsaanChatUrl(), {
+    ...options,
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...options?.headers },
+    body: JSON.stringify(asaanChatBody),
+  });
+};
+
+export const getAsaanChatMutationOptions = <
+  TError = ErrorType<AsaanError>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof asaanChat>>,
+    TError,
+    { data: BodyType<AsaanChatBody> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof asaanChat>>,
+  TError,
+  { data: BodyType<AsaanChatBody> },
+  TContext
+> => {
+  const mutationKey = ["asaanChat"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof asaanChat>>,
+    { data: BodyType<AsaanChatBody> }
+  > = (props) => {
+    const { data } = props ?? {};
+
+    return asaanChat(data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type AsaanChatMutationResult = NonNullable<
+  Awaited<ReturnType<typeof asaanChat>>
+>;
+export type AsaanChatMutationBody = BodyType<AsaanChatBody>;
+export type AsaanChatMutationError = ErrorType<AsaanError>;
+
+/**
+ * @summary Send a chat message to Asaan AI
+ */
+export const useAsaanChat = <
+  TError = ErrorType<AsaanError>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof asaanChat>>,
+    TError,
+    { data: BodyType<AsaanChatBody> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof asaanChat>>,
+  TError,
+  { data: BodyType<AsaanChatBody> },
+  TContext
+> => {
+  return useMutation(getAsaanChatMutationOptions(options));
+};
+
+/**
+ * Caller sends a base64-encoded image plus the document and scheme names; AI returns whether the photo matches.
+ * @summary Verify a document photo against an expected document type
+ */
+export const getAsaanVerifyDocumentUrl = () => {
+  return `/api/asaan/verify-document`;
+};
+
+export const asaanVerifyDocument = async (
+  asaanVerifyDocumentBody: AsaanVerifyDocumentBody,
+  options?: RequestInit,
+): Promise<AsaanVerifyDocumentResult> => {
+  return customFetch<AsaanVerifyDocumentResult>(getAsaanVerifyDocumentUrl(), {
+    ...options,
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...options?.headers },
+    body: JSON.stringify(asaanVerifyDocumentBody),
+  });
+};
+
+export const getAsaanVerifyDocumentMutationOptions = <
+  TError = ErrorType<AsaanError>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof asaanVerifyDocument>>,
+    TError,
+    { data: BodyType<AsaanVerifyDocumentBody> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof asaanVerifyDocument>>,
+  TError,
+  { data: BodyType<AsaanVerifyDocumentBody> },
+  TContext
+> => {
+  const mutationKey = ["asaanVerifyDocument"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof asaanVerifyDocument>>,
+    { data: BodyType<AsaanVerifyDocumentBody> }
+  > = (props) => {
+    const { data } = props ?? {};
+
+    return asaanVerifyDocument(data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type AsaanVerifyDocumentMutationResult = NonNullable<
+  Awaited<ReturnType<typeof asaanVerifyDocument>>
+>;
+export type AsaanVerifyDocumentMutationBody = BodyType<AsaanVerifyDocumentBody>;
+export type AsaanVerifyDocumentMutationError = ErrorType<AsaanError>;
+
+/**
+ * @summary Verify a document photo against an expected document type
+ */
+export const useAsaanVerifyDocument = <
+  TError = ErrorType<AsaanError>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof asaanVerifyDocument>>,
+    TError,
+    { data: BodyType<AsaanVerifyDocumentBody> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof asaanVerifyDocument>>,
+  TError,
+  { data: BodyType<AsaanVerifyDocumentBody> },
+  TContext
+> => {
+  return useMutation(getAsaanVerifyDocumentMutationOptions(options));
+};
