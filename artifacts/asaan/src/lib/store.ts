@@ -22,9 +22,12 @@ export interface StoreState {
   points: number;
   earnedActions: string[];
   familyMembers: FamilyMember[];
+  aiRecommendedSchemeIds: number[];
+  lastAiSummary: string;
   setProfile: (profile: Partial<Profile>) => void;
   addPoints: (actionId: string, amount: number) => boolean; // Returns true if points were added
   addFamilyMember: (member: Omit<FamilyMember, 'id'>) => void;
+  setAiRecommendations: (schemeIds: number[], summary: string) => void;
 }
 
 const defaultProfile: Profile = {
@@ -42,7 +45,10 @@ export const useStore = create<StoreState>()(
       points: 0,
       earnedActions: [],
       familyMembers: [],
+      aiRecommendedSchemeIds: [],
+      lastAiSummary: "",
       setProfile: (newProfile) => set((state) => ({ profile: { ...state.profile, ...newProfile } })),
+      setAiRecommendations: (schemeIds, summary) => set({ aiRecommendedSchemeIds: schemeIds, lastAiSummary: summary }),
       addPoints: (actionId, amount) => {
         const state = get();
         if (state.earnedActions.includes(actionId)) {

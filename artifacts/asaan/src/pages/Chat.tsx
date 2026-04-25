@@ -11,6 +11,7 @@ import { speak, getSpeechLang } from "@/lib/voice";
 import { useAsaanChat } from "@workspace/api-client-react";
 import { toast } from "sonner";
 import { motion } from "framer-motion";
+import { SCHEMES } from "@/data/schemes";
 
 interface Message {
   role: "user" | "assistant";
@@ -18,6 +19,37 @@ interface Message {
 }
 
 const CHAT_SESSION_KEY = "asaan-chat-session";
+
+// Maps recognizable keywords (in English and major Indian languages) to the
+// scheme IDs declared in `SCHEMES`. Whenever the AI's reply mentions any of
+// the keywords for a scheme, that scheme is treated as "recommended".
+const SCHEME_KEYWORDS: { id: number; keywords: string[] }[] = [
+  { id: 1, keywords: ["pmay", "pradhan mantri awas", "awas yojana", "housing", "आवास", "घर", "ಮನೆ", "வீடு", "വീട്"] },
+  { id: 2, keywords: ["pm kisan", "pm-kisan", "kisan samman", "samman nidhi", "किसान सम्मान", "ರೈತ ಸಮ್ಮಾನ", "விவசாயி சம்மான்"] },
+  { id: 3, keywords: ["ayushman", "pmjay", "jan arogya", "health insurance", "आयुष्मान", "ಆರೋಗ್ಯ ವಿಮೆ", "ஆரோக்கிய காப்பீடு"] },
+  { id: 4, keywords: ["ujjwala", "lpg", "gas connection", "cylinder", "उज्ज्वला", "ಗ್ಯಾಸ್", "கேஸ்"] },
+  { id: 5, keywords: ["mudra", "business loan", "micro finance", "मुद्रा", "ಮುದ್ರಾ", "முத்ரா"] },
+  { id: 6, keywords: ["mgnrega", "nrega", "job guarantee", "job card", "मनरेगा", "ನರೇಗಾ", "எம்ஜிஎன்ஆர்இஜிஏ"] },
+  { id: 7, keywords: ["sukanya", "samriddhi", "girl child", "daughter", "सुकन्या", "ಸುಕನ್ಯಾ", "சுகன்யா"] },
+  { id: 8, keywords: ["matru vandana", "pmmvy", "pregnancy", "maternity", "मातृ वंदना", "ಮಾತೃ ವಂದನಾ", "தாய்மை"] },
+  { id: 9, keywords: ["kisan credit", "kcc", "credit card", "किसान क्रेडिट", "ಕಿಸಾನ್ ಕ್ರೆಡಿಟ್", "கிசான் கிரெடிட்"] },
+  { id: 10, keywords: ["svanidhi", "street vendor", "pm svanidhi", "स्वनिधि", "ಸ್ವನಿಧಿ", "ஸ்வநிதி"] },
+  { id: 11, keywords: ["nsp", "scholarship portal", "minority scholarship", "छात्रवृत्ति", "ವಿದ್ಯಾರ್ಥಿವೇತನ", "உதவித்தொகை"] },
+  { id: 12, keywords: ["pm scholarship", "pmss", "ksb", "armed forces scholarship"] },
+];
+
+function extractSchemeIdsFromReply(reply: string): number[] {
+  const replyLower = reply.toLowerCase();
+  const matched: number[] = [];
+  for (const { id, keywords } of SCHEME_KEYWORDS) {
+    if (keywords.some((kw) => replyLower.includes(kw.toLowerCase()))) {
+      if (SCHEMES.find((s) => s.id === id)) {
+        matched.push(id);
+      }
+    }
+  }
+  return matched;
+}
 
 interface ChatSession {
   messages: Message[];
@@ -180,7 +212,12 @@ export default function Chat() {
           });
           setIsTyping(false);
           addAssistantMsg(res.reply);
-          
+
+          const extractedIds = extractSchemeIdsFromReply(res.reply);
+          if (extractedIds.length > 0) {
+            store.setAiRecommendations(extractedIds, res.reply);
+          }
+
           if (store.addPoints("chat_profile", 100)) {
             toast.success(t("rewards.100pts", { defaultValue: "+100 pts! 🎉" }));
           }
@@ -204,6 +241,11 @@ export default function Chat() {
           });
           setIsTyping(false);
           addAssistantMsg(res.reply);
+
+          const extractedIds = extractSchemeIdsFromReply(res.reply);
+          if (extractedIds.length > 0) {
+            store.setAiRecommendations(extractedIds, res.reply);
+          }
         } catch (e) {
           setIsTyping(false);
           addAssistantMsg(t("chat.error", { defaultValue: "Sorry, I couldn't connect." }));

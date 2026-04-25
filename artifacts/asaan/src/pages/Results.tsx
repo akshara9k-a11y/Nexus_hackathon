@@ -4,13 +4,27 @@ import { BottomNav } from "@/components/BottomNav";
 import { SchemeCard } from "@/components/SchemeCard";
 import { useStore } from "@/lib/store";
 import { matchSchemes } from "@/lib/scheme-match";
+import { SCHEMES } from "@/data/schemes";
 import { motion } from "framer-motion";
 import { useEffect, useState } from "react";
 
 export default function Results() {
   const { t } = useTranslation();
   const profile = useStore((state) => state.profile);
-  const matchedSchemes = matchSchemes(profile);
+  const aiRecommendedSchemeIds = useStore((state) => state.aiRecommendedSchemeIds);
+
+  // If AI has given recommendations, show those. Otherwise fall back to static matching.
+  const aiSchemes =
+    aiRecommendedSchemeIds.length > 0
+      ? SCHEMES.filter((s) => aiRecommendedSchemeIds.includes(s.id)).sort(
+          (a, b) => b.amount - a.amount
+        )
+      : null;
+
+  const staticSchemes = matchSchemes(profile);
+  const matchedSchemes = aiSchemes ?? staticSchemes;
+  const isAiFiltered = aiSchemes !== null && aiSchemes.length > 0;
+
   const totalAmount = matchedSchemes.reduce((acc, curr) => acc + curr.amount, 0);
 
   const [displayAmount, setDisplayAmount] = useState(0);
@@ -20,7 +34,7 @@ export default function Results() {
     let start = 0;
     const duration = 1000;
     const increment = totalAmount / (duration / 16);
-    
+
     const timer = setInterval(() => {
       start += increment;
       if (start >= totalAmount) {
@@ -55,6 +69,25 @@ export default function Results() {
             {t("results.missing_banner", { defaultValue: "You're missing out — let's fix that! 💰" })}
           </div>
         </motion.div>
+
+        {isAiFiltered && (
+          <>
+            <div className="bg-blue-50 border border-blue-100 rounded-xl px-4 py-3 mb-2 flex items-start gap-2">
+              <span style={{ fontSize: 16 }}>✨</span>
+              <p className="text-xs text-blue-700 leading-snug">
+                {t("results.ai_filtered", {
+                  defaultValue: "Showing schemes based on your latest chat preferences",
+                })}
+              </p>
+            </div>
+            <button
+              onClick={() => useStore.getState().setAiRecommendations([], "")}
+              className="text-xs text-gray-400 underline mb-3 block mx-auto"
+            >
+              {t("results.reset_filter", { defaultValue: "Show all eligible schemes instead" })}
+            </button>
+          </>
+        )}
 
         {matchedSchemes.length === 0 ? (
           <div className="text-center py-10 bg-white rounded-xl shadow-sm border border-gray-100">

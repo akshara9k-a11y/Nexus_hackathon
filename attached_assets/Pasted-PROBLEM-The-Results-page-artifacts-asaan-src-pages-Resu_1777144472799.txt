@@ -1,0 +1,168 @@
+PROBLEM:
+The Results page (artifacts/asaan/src/pages/Results.tsx) calls matchSchemes(profile) which uses a static rule-based filter from scheme-match.ts. This always shows the same schemes based on the 5-question profile, ignoring any preferences the user expressed in follow-up chat (e.g. "I prefer health schemes", "I need a loan", "shortlist only farming schemes"). I need the Results page to reflect the AI's latest shortlisted schemes from the chat.
+
+SOLUTION OVERVIEW:
+Store the AI's latest scheme recommendations from the chat into Zustand store, and display those on the Results page instead of (or prioritized above) the static matched schemes.
+
+---
+
+STEP 1 — Update the store: artifacts/asaan/src/lib/store.ts
+
+Add a new field `aiRecommendedSchemeIds` (an array of scheme IDs that the AI last recommended) and a setter for it:
+
+In the StoreState interface, add:
+```typescript
+aiRecommendedSchemeIds: number[];
+lastAiSummary: string;
+setAiRecommendations: (schemeIds: number[], summary: string) => void;
+```
+
+In the create() call, add default values and the setter:
+```typescript
+aiRecommendedSchemeIds: [],
+lastAiSummary: "",
+setAiRecommendations: (schemeIds, summary) => set({ aiRecommendedSchemeIds: schemeIds, lastAiSummary: summary }),
+```
+
+Make sure `aiRecommendedSchemeIds` and `lastAiSummary` are included in the `persist` store (they are automatically included since you're persisting the whole store with `name: 'asaan-storage'`).
+
+---
+
+STEP 2 — Parse AI reply and extract scheme IDs in Chat.tsx: artifacts/asaan/src/pages/Chat.tsx
+
+At the top of the file, import SCHEMES:
+```typescript
+import { SCHEMES } from "@/data/schemes";
+```
+
+Also import `useTranslation`-accessible scheme name keys — actually, since scheme names are i18n keys, we'll match by scheme keywords in the AI reply text. Add this helper function INSIDE the Chat component (or just above it):
+
+```typescript
+function extractSchemeIdsFromReply(reply: string, lang: string): number[] {
+  // Map of keywords (in English and common Indian languages) to scheme IDs
+  // This covers the scheme names from the SCHEMES data
+  const schemeKeywords: { keywords: string[]; id: number }[] = [
+    { id: 1, keywords: ["pmay", "pradhan mantri awas", "housing", "gramin", "आवास", "ਘਰ", "ಮನೆ", "வீடு"] },
+    { id: 2, keywords: ["pm kisan", "kisan samman", "kisaan", "farmer", "किसान", "ರೈತ", "விவசாயி"] },
+    { id: 3, keywords: ["ayushman", "pmjay", "health insurance", "jan arogya", "आयुष्मान", "ಆರೋಗ್ಯ", "ஆரோக்கியம்"] },
+    { id: 4, keywords: ["ujjwala", "lpg", "gas", "cylinder", "उज्ज्वला", "ಗ್ಯಾಸ್", "கேஸ்"] },
+    { id: 5, keywords: ["mudra", "loan", "business loan", "micro finance", "मुद्रा", "ಮುದ್ರಾ", "கடன்"] },
+    { id: 6, keywords: ["scholarship", "education", "student", "छात्रवृत्ति", "ವಿದ್ಯಾರ್ಥಿ", "கல்வி"] },
+    { id: 7, keywords: ["pension", "old age", "senior", "वृद्धावस्था", "ಪಿಂಚಣಿ", "ஓய்வூதியம்"] },
+    { id: 8, keywords: ["skill india", "skill", "training", "कौशल", "ಕೌಶಲ್ಯ", "திறன்"] },
+    { id: 9, keywords: ["jan dhan", "bank account", "banking", "जन धन", "ಜನ್ ಧನ್", "வங்கி"] },
+    { id: 10, keywords: ["sukanya", "girl child", "daughter", "सुकन्या", "ಹೆಣ್ಣು ಮಗಳು", "மகள்"] },
+  ];
+
+  const replyLower = reply.toLowerCase();
+  const matched: number[] = [];
+
+  for (const { id, keywords } of schemeKeywords) {
+    if (keywords.some(kw => replyLower.includes(kw.toLowerCase()))) {
+      // Only add if this scheme ID exists in SCHEMES
+      if (SCHEMES.find(s => s.id === id)) {
+        matched.push(id);
+      }
+    }
+  }
+
+  return matched;
+}
+```
+
+---
+
+STEP 3 — Call setAiRecommendations after EVERY AI reply (both summary and follow-up): artifacts/asaan/src/pages/Chat.tsx
+
+Get the setter from the store at the top of the Chat component:
+```typescript
+const { setAiRecommendations } = useStore();
+```
+
+After the summary AI call (nextStep === 5), after `addAssistantMsg(res.reply)`, add:
+```typescript
+const extractedIds = extractSchemeIdsFromReply(res.reply, i18n.language);
+if (extractedIds.length > 0) {
+  setAiRecommendations(extractedIds, res.reply);
+}
+```
+
+After the follow-up AI call (the else block), after `addAssistantMsg(res.reply)`, add the SAME lines:
+```typescript
+const extractedIds = extractSchemeIdsFromReply(res.reply, i18n.language);
+if (extractedIds.length > 0) {
+  setAiRecommendations(extractedIds, res.reply);
+}
+```
+
+This means every time the AI replies (summary or any follow-up chat), if it mentions specific schemes, those scheme IDs get saved. The LAST chat that mentioned schemes will always be the one shown in Results.
+
+---
+
+STEP 4 — Update Results.tsx to use AI recommendations when available: artifacts/asaan/src/pages/Results.tsx
+
+Replace the current data fetching logic at the top of the Results component:
+
+REMOVE:
+```typescript
+const profile = useStore((state) => state.profile);
+const matchedSchemes = matchSchemes(profile);
+```
+
+REPLACE WITH:
+```typescript
+import { SCHEMES } from "@/data/schemes";
+
+// Inside the component:
+const profile = useStore((state) => state.profile);
+const aiRecommendedSchemeIds = useStore((state) => state.aiRecommendedSchemeIds);
+const lastAiSummary = useStore((state) => state.lastAiSummary);
+
+// If AI has given recommendations, show those. Otherwise fall back to static matching.
+const aiSchemes = aiRecommendedSchemeIds.length > 0
+  ? SCHEMES.filter(s => aiRecommendedSchemeIds.includes(s.id)).sort((a, b) => b.amount - a.amount)
+  : null;
+
+const staticSchemes = matchSchemes(profile);
+const matchedSchemes = aiSchemes ?? staticSchemes;
+const isAiFiltered = aiSchemes !== null && aiSchemes.length > 0;
+```
+
+Then in the JSX, just above the `<div className="space-y-4">` that renders the scheme cards, add a small banner when AI filtering is active:
+
+```tsx
+{isAiFiltered && (
+  <div className="bg-blue-50 border border-blue-100 rounded-xl px-4 py-3 mb-4 flex items-start gap-2">
+    <span style={{ fontSize: 16 }}>✨</span>
+    <p className="text-xs text-blue-700 leading-snug">
+      {t("results.ai_filtered", { defaultValue: "Showing schemes based on your latest chat preferences" })}
+    </p>
+  </div>
+)}
+```
+
+---
+
+STEP 5 — Add a "Reset to all schemes" button in Results.tsx
+
+After the banner, add a small text button so users can go back to seeing all matched schemes if they want:
+
+```tsx
+{isAiFiltered && (
+  <button
+    onClick={() => useStore.getState().setAiRecommendations([], "")}
+    className="text-xs text-gray-400 underline mb-3 block mx-auto"
+  >
+    {t("results.reset_filter", { defaultValue: "Show all eligible schemes instead" })}
+  </button>
+)}
+```
+
+---
+
+IMPORTANT NOTES:
+- Do NOT change scheme-match.ts — it is still used as a fallback when no AI recommendations exist yet.
+- Do NOT change the SCHEMES data array or any scheme IDs.
+- The keyword matching in extractSchemeIdsFromReply is intentionally simple. The AI already mentions scheme names in its reply, so keyword matching is sufficient.
+- If the AI reply in a follow-up conversation says "I recommend only PM Kisan and Mudra loan for you", the Results page will show only those 2 schemes instead of all originally matched ones.
+- Make sure `SCHEMES` import path is correct — it should be `@/data/schemes` based on the existing codebase.
