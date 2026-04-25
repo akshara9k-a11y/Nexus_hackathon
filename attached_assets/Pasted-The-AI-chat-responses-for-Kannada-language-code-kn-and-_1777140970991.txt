@@ -1,0 +1,100 @@
+The AI chat responses for Kannada (language code: kn) and Malayalam (language code: ml) are falling back to English instead of generating in those languages. There are two things to fix:
+
+---
+
+FIX A — Backend: artifacts/api-server/src/routes/asaan.ts
+
+The `buildSystemPrompt` function receives `languageName` from the frontend. The frontend is currently passing `i18n.language` (the language CODE like "kn" or "ml") as both `languageCode` and `languageName`. Claude AI does not understand "kn" or "ml" — it needs the full language name.
+
+In the `buildSystemPrompt` call inside the `/chat` POST handler, the `body.languageName` must be the full human-readable language name. Add a mapping at the top of the file (before the router definition):
+
+```typescript
+const LANGUAGE_NAMES: Record<string, string> = {
+  en: "English",
+  hi: "Hindi",
+  mr: "Marathi",
+  ta: "Tamil",
+  te: "Telugu",
+  kn: "Kannada",
+  ml: "Malayalam",
+};
+```
+
+Then in the `/chat` handler, replace:
+```typescript
+system: buildSystemPrompt(body.languageName, body.systemContext),
+```
+with:
+```typescript
+system: buildSystemPrompt(LANGUAGE_NAMES[body.languageCode] || body.languageName, body.systemContext),
+```
+
+Also update the `/verify-document` handler — find this line in the prompt string:
+```typescript
+`a short, friendly message in ${body.languageName} explaining the result.`
+```
+Replace with:
+```typescript
+`a short, friendly message in ${LANGUAGE_NAMES[body.languageCode] || body.languageName} explaining the result.`
+```
+
+---
+
+FIX B — Frontend: artifacts/asaan/src/pages/Chat.tsx
+
+In the `chatMutation.mutateAsync` calls, the `languageName` field is currently set to `i18n.language` (just the code). Fix ALL occurrences of `chatMutation.mutateAsync` in this file.
+
+Create a helper at the top of the Chat component (inside the function, before any useEffect):
+```typescript
+const LANGUAGE_NAMES: Record<string, string> = {
+  en: "English",
+  hi: "Hindi",
+  mr: "Marathi",
+  ta: "Tamil",
+  te: "Telugu",
+  kn: "Kannada",
+  ml: "Malayalam",
+};
+const currentLanguageName = LANGUAGE_NAMES[i18n.language] || i18n.language;
+```
+
+Then find every occurrence of:
+```typescript
+languageName: i18n.language,
+```
+And replace with:
+```typescript
+languageName: currentLanguageName,
+```
+
+Also update the `systemContext` strings — wherever they say `Reply ONLY in ${i18n.language}` or `in ${i18n.language}`, change them to use `${currentLanguageName}` instead.
+
+---
+
+FIX C — Locale files: artifacts/asaan/src/i18n/locales/kn.json and ml.json
+
+Open both files. Currently all the chat question strings (chat.q1 through chat.q5, chat.placeholder, chat.followup, chat.view_results, etc.) are in English. Translate all of these into proper Kannada and Malayalam respectively so the UI questions also appear in the correct language:
+
+For kn.json, translate these keys into Kannada script:
+- "chat.q1": "ನಮಸ್ಕಾರ! ನಿಮ್ಮ ಯೋಜನೆಗಳನ್ನು ಹುಡುಕಲು, ನೀವು ಯಾವ ರಾಜ್ಯದಲ್ಲಿ ವಾಸಿಸುತ್ತೀರಿ?"
+- "chat.q2": "ನಿಮ್ಮ ಕುಟುಂಬದ ವಾರ್ಷಿಕ ಆದಾಯ ಎಷ್ಟು?"
+- "chat.q3": "ನಿಮ್ಮ ವಯಸ್ಸು ಎಷ್ಟು?"
+- "chat.q4": "ನೀವು ಏನು ಕೆಲಸ ಮಾಡುತ್ತೀರಿ?"
+- "chat.q5": "ನಿಮ್ಮ ಕುಟುಂಬದಲ್ಲಿ ಎಷ್ಟು ಜನರಿದ್ದಾರೆ?"
+- "chat.placeholder": "ಸಂದೇಶ"
+- "chat.followup": "ಈ ಯೋಜನೆಗಳ ಬಗ್ಗೆ ನನ್ನನ್ನು ಏನಾದರೂ ಕೇಳಬಹುದು 💬"
+- "chat.view_results": "ಫಲಿತಾಂಶಗಳನ್ನು ನೋಡಿ"
+- "chat.followup_placeholder": "ನಿಮ್ಮ ಯೋಜನೆಗಳ ಬಗ್ಗೆ ಏನಾದರೂ ಕೇಳಿ..."
+
+For ml.json, translate these keys into Malayalam script:
+- "chat.q1": "നമസ്കാരം! നിങ്ങളുടെ പദ്ധതികൾ കണ്ടെത്താൻ, നിങ്ങൾ ഏത് സംസ്ഥാനത്ത് താമസിക്കുന്നു?"
+- "chat.q2": "നിങ്ങളുടെ കുടുംബത്തിന്റെ വാർഷിക വരുമാനം എത്രയാണ്?"
+- "chat.q3": "നിങ്ങളുടെ പ്രായം എത്രയാണ്?"
+- "chat.q4": "നിങ്ങൾ എന്ത് ജോലി ചെയ്യുന്നു?"
+- "chat.q5": "നിങ്ങളുടെ കുടുംബത്തിൽ എത്ര പേരുണ്ട്?"
+- "chat.placeholder": "സന്ദേശം"
+- "chat.followup": "ഈ പദ്ധതികളെക്കുറിച്ച് എന്നോട് എന്തും ചോദിക്കാം 💬"
+- "chat.view_results": "ഫലങ്ങൾ കാണുക"
+- "chat.followup_placeholder": "നിങ്ങളുടെ പദ്ധതികളെക്കുറിച്ച് എന്തെങ്കിലും ചോദിക്കൂ..."
+
+Do not change any other files.
